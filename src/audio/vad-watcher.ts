@@ -41,6 +41,8 @@ export type VadWatcherOptions = {
 
 const findDataOffset = async (handle: FileHandle, fileSize: number): Promise<number> => {
   if (fileSize < 44) return -1;
+  // ffmpeg writes the RIFF size as 0xffffffff while streaming (unknown total),
+  // so chunk sizes must be trusted individually. Scan until `data` is found.
   let offset = 12;
   const header = Buffer.alloc(64);
   while (offset + 8 <= fileSize) {
@@ -181,10 +183,17 @@ export const createVadWatcher = (options: VadWatcherOptions): VadWatcher => {
         if (stopped) return;
         setTimeout(() => void tick(), pollMs);
       };
-      void (async () => {
+      const openLoop = async () => {
+        if (stopped) return;
         handle = await open(options.outputPath, "r").catch(() => undefined);
+        if (!handle) {
+          // ffmpeg has not created the file yet — retry until it exists.
+          setTimeout(() => void openLoop(), pollMs);
+          return;
+        }
         schedule();
-      })();
+      };
+      void openLoop();
     });
 
   return {
