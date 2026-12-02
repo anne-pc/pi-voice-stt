@@ -244,6 +244,8 @@ export type VoiceCommandsConfig = {
   stop: string[];
   /** Re-speak the last agent message (emits voice:repeat on pi.events). */
   repeat: string[];
+  /** End of dictation: submit the transcript (treated like send for segments). */
+  end: string[];
 };
 
 /**

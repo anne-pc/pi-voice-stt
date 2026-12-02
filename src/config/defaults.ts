@@ -228,4 +228,5 @@ export const defaultVoiceCommandsConfig = {
   newline: ["new line"],
   stop: ["stop speaking", "shut up", "be quiet", "stop talking", "silence"],
   repeat: ["repeat that", "say that again", "read that again"],
+  end: ["end pi", "end pie", "that's all", "that is all"],
 } satisfies VoiceCommandsConfig;

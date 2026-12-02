@@ -546,9 +546,11 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
   // transcribe them like a manual recording (voice commands + submit on "send").
   let sessionCtx: ExtensionContext | undefined;
   pi.events.on("vad:segment", (data) => {
-    const segment = data as { path?: unknown; hot?: unknown } | undefined;
+    const segment = data as { path?: unknown; hot?: unknown; dictation?: unknown } | undefined;
     if (typeof segment?.path !== "string") return;
     const hot = segment.hot === true;
+    // dictation segments (wake-word opened) submit on "send"/"end pi";
+    // hot-window segments submit immediately
     void controller
       .transcribeSegment(sessionCtx, segment.path, { hot, submit: hot })
       .catch((error: unknown) => reportError(sessionCtx, error));

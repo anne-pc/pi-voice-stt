@@ -601,6 +601,7 @@ const commandsFrom = (merged: Record<string, unknown>): VoiceCommandsConfig => {
     ),
     stop: stringArrayFrom(commands.stop, defaultVoiceCommandsConfig.stop),
     repeat: stringArrayFrom(commands.repeat, defaultVoiceCommandsConfig.repeat),
+    end: stringArrayFrom(commands.end, defaultVoiceCommandsConfig.end),
   };
 };
 

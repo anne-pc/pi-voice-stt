@@ -126,7 +126,7 @@ export const createDictationController = (options: DictationControllerOptions) =
       }
       await appendPrompt(ctx, formatTranscriptForPrompt(result.text, config.output));
       if (result.command === "newline") await appendPrompt(ctx, "\n");
-      const shouldSubmit = stopOptions.submitAfterAppend || result.command === "send";
+      const shouldSubmit = stopOptions.submitAfterAppend || result.command === "send" || result.command === "end";
       if (shouldSubmit) {
         await waitForPromptAppendFlush();
         await submitPrompt(ctx);
@@ -383,7 +383,11 @@ export const createDictationController = (options: DictationControllerOptions) =
       }
       await appendPrompt(effectiveCtx, formatTranscriptForPrompt(result.text, config.output));
       if (result.command === "newline") await appendPrompt(effectiveCtx, "\n");
-      const shouldSubmit = segmentOptions.submit === true || result.command === "send";
+      // "end pi" ends dictation and submits, like "send"
+      const shouldSubmit =
+        segmentOptions.submit === true ||
+        result.command === "send" ||
+        result.command === "end";
       if (shouldSubmit) {
         await waitForPromptAppendFlush();
         await submitPrompt(effectiveCtx);
