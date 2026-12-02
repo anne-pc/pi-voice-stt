@@ -544,16 +544,18 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
 
   // Voice-loop integration: pi-vad emits speech segments on the event bus;
   // transcribe them like a manual recording (voice commands + submit on "send").
+  let sessionCtx: ExtensionContext | undefined;
   pi.events.on("vad:segment", (data) => {
     const segment = data as { path?: unknown; hot?: unknown } | undefined;
     if (typeof segment?.path !== "string") return;
     const hot = segment.hot === true;
     void controller
-      .transcribeSegment(undefined, segment.path, { hot, submit: hot })
-      .catch((error: unknown) => reportError(undefined, error));
+      .transcribeSegment(sessionCtx, segment.path, { hot, submit: hot })
+      .catch((error: unknown) => reportError(sessionCtx, error));
   });
 
   pi.on("session_start", (_event, ctx) => {
+    sessionCtx = ctx;
     if (!ctx.hasUI) return;
 
     // Raw Kitty CSI-u fallback for ctrl+shift+<letter> keybinds: pi-tui's key
