@@ -3,10 +3,10 @@
   "capture": {
     "silenceStop": {
       "enabled": true,
-      "seconds": 2,
+      "seconds": 1,
       "threshold": 0.01,
       "startGraceSeconds": 1,
-      "trailingPadSeconds": 3,
+      "trailingPadSeconds": 1,
       "vadEndpoint": "http://127.0.0.1:8001",
       "vadChunkSeconds": 2,
       "vadThreshold": 0.5

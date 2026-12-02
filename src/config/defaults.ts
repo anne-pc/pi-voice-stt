@@ -28,10 +28,10 @@ const platformCaptureDefaults = (): Pick<
 
 export const defaultSilenceStopConfig = {
   enabled: false,
-  seconds: 2,
+  seconds: 1,
   threshold: 0.01,
   startGraceSeconds: 1,
-  trailingPadSeconds: 3,
+  trailingPadSeconds: 1,
   thresholdDbAboveFloor: 12,
   calibrationSeconds: 2,
   vadEndpoint: "",

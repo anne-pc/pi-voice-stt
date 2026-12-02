@@ -555,20 +555,20 @@ With `capture.type: "ffmpeg"`, you can make the recorder stop itself after a pau
   "capture": {
     "silenceStop": {
       "enabled": true,
-      "seconds": 2,
+      "seconds": 1,
       "threshold": 0.01,
       "startGraceSeconds": 1,
-      "trailingPadSeconds": 3
+      "trailingPadSeconds": 1
     }
   }
 }
 ```
 
 - `enabled` (default `false`): master switch.
-- `seconds` (default `2`, min `1`): length of the trailing silence window that triggers the stop.
+- `seconds` (default `1`, min `1`): length of the trailing silence window that triggers the stop.
 - `threshold` (default `0.01`, clamped to `0..1`): peak amplitude of the window as a fraction of full PCM16 scale; `0.01` ≈ −40 dBFS, so quiet room noise still counts as silence.
 - `startGraceSeconds` (default `1`): leading grace period after the recording starts during which silence does not count (lets you begin speaking).
-- `trailingPadSeconds` (default `3`): extra seconds of trailing silence kept after detection before the recording stops. This is your "change of mind" window — if you resume speaking within the pad, the peak rises above the threshold and detection resets; if you hit `Esc` during it, the recording is cancelled. Total silence before auto-stop is `seconds + trailingPadSeconds`.
+- `trailingPadSeconds` (default `1`): extra seconds of trailing silence kept after detection before the recording stops. This is your "change of mind" window — if you resume speaking within the pad, the peak rises above the threshold and detection resets; if you hit `Esc` during it, the recording is cancelled. Total silence before auto-stop is `seconds + trailingPadSeconds`.
 
 #### Model-based VAD (recommended for real microphones)
 
@@ -579,8 +579,8 @@ The amplitude heuristic above is fooled by background noise, music or a sensitiv
   "capture": {
     "silenceStop": {
       "enabled": true,
-      "seconds": 2,
-      "trailingPadSeconds": 3,
+      "seconds": 1,
+      "trailingPadSeconds": 1,
       "vadEndpoint": "http://127.0.0.1:8001",
       "vadChunkSeconds": 2,
       "vadThreshold": 0.5

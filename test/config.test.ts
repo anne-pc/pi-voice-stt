@@ -182,10 +182,10 @@ test("loadConfig defaults silenceStop to disabled", async () => {
     if (config.capture.type === "ffmpeg") {
       assert.deepEqual(config.capture.silenceStop, {
         enabled: false,
-        seconds: 2,
+        seconds: 1,
         threshold: 0.01,
         startGraceSeconds: 1,
-        trailingPadSeconds: 3,
+        trailingPadSeconds: 1,
         thresholdDbAboveFloor: 12,
         calibrationSeconds: 2,
         vadEndpoint: "",
@@ -211,7 +211,7 @@ test("loadConfig parses capture.silenceStop block", async () => {
           seconds: 3,
           threshold: 0.02,
           startGraceSeconds: 0.5,
-          trailingPadSeconds: 3,
+          trailingPadSeconds: 1,
           thresholdDbAboveFloor: 12,
           calibrationSeconds: 2,
           vadEndpoint: "",
