@@ -154,6 +154,7 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
     notify,
     onModeChange: (mode) => inputIndicator.setMode(mode),
     onError: reportError,
+    emitVoiceEvent: (event) => pi.events.emit(event, {}),
   });
 
   const realtime = createRealtimeController({
@@ -539,6 +540,17 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
         .toggle(ctx)
         .catch((error: unknown) => reportError(ctx, error));
     },
+  });
+
+  // Voice-loop integration: pi-vad emits speech segments on the event bus;
+  // transcribe them like a manual recording (voice commands + submit on "send").
+  pi.events.on("vad:segment", (data) => {
+    const segment = data as { path?: unknown; hot?: unknown } | undefined;
+    if (typeof segment?.path !== "string") return;
+    const hot = segment.hot === true;
+    void controller
+      .transcribeSegment(undefined, segment.path, { hot, submit: hot })
+      .catch((error: unknown) => reportError(undefined, error));
   });
 
   pi.on("session_start", (_event, ctx) => {

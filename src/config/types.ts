@@ -240,6 +240,10 @@ export type VoiceCommandsConfig = {
   send: string[];
   clear: string[];
   newline: string[];
+  /** Barge-in: kill TTS playback immediately (emits voice:stop on pi.events). */
+  stop: string[];
+  /** Re-speak the last agent message (emits voice:repeat on pi.events). */
+  repeat: string[];
 };
 
 /**

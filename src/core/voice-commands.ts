@@ -1,6 +1,6 @@
 import type { VoiceCommandsConfig } from "../config/types";
 
-export type VoiceCommand = "send" | "clear" | "newline";
+export type VoiceCommand = "send" | "clear" | "newline" | "stop" | "repeat";
 
 export type VoiceCommandResult = {
   command: VoiceCommand | null;
@@ -18,7 +18,7 @@ const TRAILING_PUNCTUATION = /[\s.!?,;:]+$/u;
 export const parseVoiceCommand = (text: string, config: VoiceCommandsConfig): VoiceCommandResult => {
   if (!config.enabled) return { command: null, text };
 
-  const order: VoiceCommand[] = ["send", "clear", "newline"];
+  const order: VoiceCommand[] = ["send", "clear", "newline", "stop", "repeat"];
   const stripped = text.replace(TRAILING_PUNCTUATION, "");
   const lower = stripped.toLowerCase();
 

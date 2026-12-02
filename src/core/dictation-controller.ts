@@ -34,6 +34,8 @@ export type DictationControllerOptions = TranscriptionServices & {
   notify(ctx: ExtensionContext | undefined, toast: DictationToast): void;
   onModeChange?(mode: DictationMode, ctx: ExtensionContext | undefined): void;
   onError(ctx: ExtensionContext | undefined, error: unknown): void;
+  /** Emit a voice-loop event on pi.events (voice:stop, voice:repeat). */
+  emitVoiceEvent?(event: string): void;
 };
 
 type StopRecordingOptions = {
@@ -111,6 +113,15 @@ export const createDictationController = (options: DictationControllerOptions) =
 
       if (result.command === "clear") {
         notify(ctx, { title: "Pi Voice STT", message: options.strings.toast.cleared, variant: "info" });
+        return;
+      }
+      if (result.command === "stop") {
+        options.emitVoiceEvent?.("voice:stop");
+        notify(ctx, { title: "Pi Voice STT", message: "Stopped speaking", variant: "info" });
+        return;
+      }
+      if (result.command === "repeat") {
+        options.emitVoiceEvent?.("voice:repeat");
         return;
       }
       await appendPrompt(ctx, formatTranscriptForPrompt(result.text, config.output));
@@ -326,8 +337,73 @@ export const createDictationController = (options: DictationControllerOptions) =
     setMode("idle", lastContext);
   };
 
+  /**
+   * Transcribe an externally-produced segment (e.g. from pi-vad's
+   * `vad:segment` event) and run it through the same pipeline as a manual
+   * recording: voice commands, insert into prompt, optional submit.
+   */
+  const transcribeSegment = async (
+    ctx: ExtensionContext | undefined,
+    path: string,
+    segmentOptions: { hot?: boolean; submit?: boolean } = {},
+  ) => {
+    const effectiveCtx = ctx ?? lastContext;
+    if (!effectiveCtx) throw new Error("Pi Voice STT has no session context yet.");
+    rememberContext(effectiveCtx);
+    if (disposed) return;
+    if (recording || processing) {
+      notify(effectiveCtx, {
+        title: "Pi Voice STT",
+        message: "Busy with another recording; dropping segment.",
+        variant: "warning",
+      });
+      return;
+    }
+    processing = true;
+    setMode("processing", effectiveCtx);
+    try {
+      const config = await options.loadConfig();
+      const controller = new AbortController();
+      transcriptionController = controller;
+      const result = await transcribe(effectiveCtx, path, config, controller.signal, true);
+      if (cancelRequested || disposed) return;
+
+      if (result.command === "stop") {
+        options.emitVoiceEvent?.("voice:stop");
+        notify(effectiveCtx, { title: "Pi Voice STT", message: "Stopped speaking", variant: "info" });
+        return;
+      }
+      if (result.command === "repeat") {
+        options.emitVoiceEvent?.("voice:repeat");
+        return;
+      }
+      if (result.command === "clear") {
+        notify(effectiveCtx, { title: "Pi Voice STT", message: options.strings.toast.cleared, variant: "info" });
+        return;
+      }
+      await appendPrompt(effectiveCtx, formatTranscriptForPrompt(result.text, config.output));
+      if (result.command === "newline") await appendPrompt(effectiveCtx, "\n");
+      const shouldSubmit = segmentOptions.submit === true || result.command === "send";
+      if (shouldSubmit) {
+        await waitForPromptAppendFlush();
+        await submitPrompt(effectiveCtx);
+      }
+      notify(effectiveCtx, {
+        title: "Pi Voice STT",
+        message: shouldSubmit ? options.strings.toast.sent : options.strings.toast.inserted,
+        variant: "success",
+      });
+    } finally {
+      if (transcriptionController === undefined || !recording) transcriptionController = undefined;
+      processing = false;
+      cancelRequested = false;
+      setMode("idle", effectiveCtx);
+    }
+  };
+
   return {
     transcribeFile,
+    transcribeSegment,
     toggle,
     stop: (ctx: ExtensionContext) => stopRecording(ctx),
     stopAndSubmit: (ctx: ExtensionContext) => stopRecording(ctx, { submitAfterAppend: true }),
