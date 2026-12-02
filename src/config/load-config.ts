@@ -164,6 +164,10 @@ const silenceStopFrom = (
       0.5,
       numberFrom(raw.vadChunkSeconds ?? capture.silenceStopVadChunkSeconds ?? merged.silenceStopVadChunkSeconds, defaultSilenceStopConfig.vadChunkSeconds),
     ),
+    ignoreWhileSpeaking: booleanFrom(
+      raw.ignoreWhileSpeaking ?? capture.silenceStopIgnoreWhileSpeaking ?? merged.silenceStopIgnoreWhileSpeaking,
+      defaultSilenceStopConfig.ignoreWhileSpeaking,
+    ),
   };
 };
 

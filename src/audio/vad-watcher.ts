@@ -35,6 +35,12 @@ export type VadWatcherOptions = {
   /** Seconds after start before silence counts. */
   startGraceSeconds: number;
   pollMs?: number;
+  /**
+   * When set, silence never counts while this returns true (e.g. TTS is
+   * playing), and the trailing-silence measurement restarts when it flips
+   * back to false so speech played before the reset is not counted.
+   */
+  isSpeaking?: (() => boolean) | undefined;
   onProgress?: (trailingSilenceSeconds: number, speechRatio: number) => void;
   fetchFn?: typeof fetch;
 };
@@ -80,18 +86,18 @@ export const createVadWatcher = (options: VadWatcherOptions): VadWatcher => {
   const startedAt = Date.now();
   const requiredSilenceSeconds = options.seconds + (options.trailingPadSeconds ?? 0);
   const chunkBytes = Math.floor(options.sampleRate * frameBytes * options.chunkSeconds);
-  const requiredWindowBytes = Math.floor(options.sampleRate * frameBytes * requiredSilenceSeconds);
   const fetchImpl = options.fetchFn ?? fetch;
 
   let stopped = false;
   let handle: FileHandle | undefined;
   let dataOffset = -1;
   let lastAnalyzedBytes = 0;
+  // When TTS was playing, forget speech seen before it ended so the
+  // trailing-silence measurement restarts from speak:idle.
+  let wasSpeaking = false;
   // Speech intervals in data-relative byte offsets (relative to dataOffset).
   let speechIntervals: Array<[number, number]> = [];
   let analyzedWindowStart = 0; // data-relative byte offset of the last analyzed window
-  let analyzedWindowBytes = 0;
-  let analyzedBytes = 0;
 
   const analyzeNewAudio = async (): Promise<void> => {
     if (!handle) return;
@@ -130,7 +136,6 @@ export const createVadWatcher = (options: VadWatcherOptions): VadWatcher => {
     const res = await fetchImpl(url, { method: "POST", body: form });
     if (!res.ok) throw new Error(`VAD endpoint ${url} returned ${res.status}`);
     const json = (await res.json()) as { speech?: Array<[number, number]>; duration?: number; speechRatio?: number };
-    const duration = json.duration ?? windowBytes / (options.sampleRate * frameBytes);
     // map speech intervals (seconds within the sent window) to absolute byte offsets
     // The endpoint reports speech intervals in seconds relative to the *sent
     // window*. Convert to data-relative byte offsets (window start + offset).
@@ -139,8 +144,6 @@ export const createVadWatcher = (options: VadWatcherOptions): VadWatcher => {
       const b1 = analyzedWindowStart + Math.floor(e * options.sampleRate * frameBytes);
       return [b0, b1] as [number, number];
     });
-    analyzedWindowBytes = windowBytes;
-    analyzedBytes = dataBytes;
     lastAnalyzedBytes = dataBytes;
 
     const trailingSilenceSeconds = await trailingSilenceSecondsNow();
@@ -157,6 +160,16 @@ export const createVadWatcher = (options: VadWatcherOptions): VadWatcher => {
     return Math.max(0, (dataBytes - lastSpeechEnd) / (options.sampleRate * frameBytes));
   };
 
+  // While TTS is playing, silence must not accumulate: skip analysis and, on
+  // speak:idle, drop speech intervals recorded during playback so the trailing
+  // gap is measured from the end of playback.
+  const speakingNow = (): boolean => {
+    const speaking = options.isSpeaking?.() ?? false;
+    if (!speaking && wasSpeaking) speechIntervals = [];
+    wasSpeaking = speaking;
+    return speaking;
+  };
+
   let resolveWait: ((detected: boolean) => void) | undefined;
 
   const waitForSilence = (): Promise<boolean> =>
@@ -168,6 +181,7 @@ export const createVadWatcher = (options: VadWatcherOptions): VadWatcher => {
         try {
           const elapsed = (Date.now() - startedAt) / 1000;
           if (elapsed < options.startGraceSeconds) return schedule();
+          if (speakingNow()) return schedule();
           await analyzeNewAudio();
           const trailing = await trailingSilenceSecondsNow();
           if (trailing >= requiredSilenceSeconds) {

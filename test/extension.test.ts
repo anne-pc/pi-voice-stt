@@ -35,6 +35,7 @@ test("Pi registers and executes the audio tool and file command with active prof
     registerShortcut: () => {},
     on: (name: string, handler: () => Promise<void>) => { if (name === "session_shutdown") shutdown = handler; },
     sendUserMessage: () => assert.fail("file transcription must never send a prompt"),
+    events: { on: () => () => {}, emit: () => {} },
   } as unknown as ExtensionAPI);
   t.after(() => shutdown());
   let editor = "Existing prompt. ";

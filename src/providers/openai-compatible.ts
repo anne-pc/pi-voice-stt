@@ -24,4 +24,23 @@ export const createOpenAiCompatibleProvider = (config: OpenAiCompatibleProviderC
     if (!text) throw new Error("OpenAI-compatible transcription response did not include text.");
     return { text };
   },
+  // Live preview: whisper.cpp / OpenAI-compatible servers accept a partial
+  // WAV the same as a complete one — transcribe the growing file directly.
+  async transcribePreview(input) {
+    const needsAuth = endpointRequiresAuth(config.endpoint);
+    const payload = await postMultipartTranscription({
+      endpoint: config.endpoint,
+      apiKey: config.apiKey,
+      authHeader: needsAuth ? "bearer" : "none",
+      model: config.model,
+      audioPath: input.audioPath,
+      language: normalizeLanguage(input.language ?? config.language),
+      signal: input.signal,
+      fields: { response_format: config.responseFormat },
+      missingKeyMessage: "Missing API key for OpenAI-compatible STT endpoint. Set provider.apiKeyEnv or use a localhost endpoint.",
+    });
+    const text = textFrom(objectFrom(payload).text).trim();
+    input.onPartial?.(text);
+    return { text };
+  },
 });

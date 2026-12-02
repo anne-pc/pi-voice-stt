@@ -69,11 +69,15 @@ export type SilenceWatcherOptions = {
   frameMs?: number;
   /** Poll interval in ms. */
   pollMs?: number;
+  /**
+   * When set, silence never counts while this returns true (e.g. TTS is
+   * playing): the watcher keeps polling but does not fire, and the trailing
+   * window is measured only from when it flips back to false.
+   */
+  isSpeaking?: (() => boolean) | undefined;
   onSilenceProgress?: (silenceSeconds: number) => void;
   onNoiseFloor?: (dbfs: number) => void;
 };
-
-type FrameStats = { rmsDbfs: number };
 
 const rmsDbfsOf = (buffer: Buffer, offset: number, length: number): number => {
   let sumSq = 0;
@@ -110,6 +114,9 @@ export const createSilenceWatcher = (options: SilenceWatcherOptions): SilenceWat
   let stopped = false;
   let handle: FileHandle | undefined;
   let dataOffset = -1;
+  // While TTS is playing, pretend the recording just restarted: the trailing
+  // silence run must be measured from speak:idle, not from before playback.
+  let lastSpeakResetAt = Date.now();
   // Running minimum-ish noise floor estimate (dBFS). Starts at -120 (unknown)
   // and is set from the quietest calibration frames once enough audio exists.
   let noiseFloorDbfs = -120;
@@ -202,8 +209,17 @@ export const createSilenceWatcher = (options: SilenceWatcherOptions): SilenceWat
       const tick = async () => {
         if (stopped) return resolve(false);
         try {
-          const elapsedSeconds = (Date.now() - startedAt) / 1000;
-          if (elapsedSeconds < options.startGraceSeconds) {
+          const now = Date.now();
+          const speaking = options.isSpeaking?.() ?? false;
+          if (speaking) {
+            // TTS playing: never count silence; on speak:idle restart the
+            // trailing-silence measurement from now.
+            lastSpeakResetAt = now;
+            schedule();
+            return;
+          }
+          const elapsedSeconds = (now - startedAt) / 1000;
+          if (elapsedSeconds < options.startGraceSeconds || (now - lastSpeakResetAt) / 1000 < options.startGraceSeconds) {
             schedule();
             return;
           }

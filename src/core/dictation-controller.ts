@@ -25,7 +25,7 @@ export type DictationToast = {
 };
 
 export type DictationControllerOptions = TranscriptionServices & {
-  keybind: string;
+  keybind: string | string[];
   strings: Strings;
   loadConfig(): Promise<PluginConfig>;
   createRecorder(config: PluginConfig): AudioRecorder;
@@ -293,9 +293,10 @@ export const createDictationController = (options: DictationControllerOptions) =
         void stopRecording(timeoutContext).catch((error) => options.onError(timeoutContext, error));
       }, config.capture.maxSeconds * 1000);
       setMode("recording", ctx);
+      const displayKeybind = Array.isArray(options.keybind) ? options.keybind[0]! : options.keybind;
       notify(ctx, {
         title: "Pi Voice STT",
-        message: options.strings.toast.startRecording(options.keybind),
+        message: options.strings.toast.startRecording(displayKeybind),
         variant: "info",
         duration: 5000,
       });

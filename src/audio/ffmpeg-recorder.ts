@@ -31,7 +31,19 @@ const waitForExit = (process: ChildProcess): Promise<string> => {
   });
 };
 
-export const createFfmpegRecorder = (config: FfmpegCaptureConfig): AudioRecorder => ({
+export type FfmpegRecorderOptions = {
+  /**
+   * Reports whether TTS (pi-speak) is currently playing. Combined with
+   * `config.silenceStop.ignoreWhileSpeaking`, this suppresses the
+   * trailing-silence auto-stop while speech is being played back.
+   */
+  isSpeaking?: () => boolean;
+};
+
+export const createFfmpegRecorder = (
+  config: FfmpegCaptureConfig,
+  options: FfmpegRecorderOptions = {},
+): AudioRecorder => ({
   start() {
     const tempDir = mkdtempSync(join(tmpdir(), "pi-voice-stt-"));
     const outputPath = join(tempDir, "recording.wav");
@@ -69,6 +81,10 @@ export const createFfmpegRecorder = (config: FfmpegCaptureConfig): AudioRecorder
     // watcher is armed lazily (after start()) so `stop` is defined by then.
     let silenceWatcher: SilenceWatcher | VadWatcher | undefined;
     const externalStopCallbacks = new Set<() => void>();
+    // When silenceStop.ignoreWhileSpeaking is on, TTS playback suppresses the
+    // auto-stop: the watcher skips firing while `isSpeaking()` is true.
+    const ignoreWhileSpeaking = config.silenceStop.ignoreWhileSpeaking;
+    const isSpeaking = ignoreWhileSpeaking ? options.isSpeaking : undefined;
     const armSilenceStop = () => {
       if (!config.silenceStop.enabled || silenceWatcher) return;
       // Model-based VAD wins when an endpoint is configured.
@@ -83,6 +99,7 @@ export const createFfmpegRecorder = (config: FfmpegCaptureConfig): AudioRecorder
             chunkSeconds: config.silenceStop.vadChunkSeconds,
             vadThreshold: config.silenceStop.vadThreshold,
             startGraceSeconds: config.silenceStop.startGraceSeconds,
+            isSpeaking,
           })
         : createSilenceWatcher({
             outputPath,
@@ -94,11 +111,13 @@ export const createFfmpegRecorder = (config: FfmpegCaptureConfig): AudioRecorder
             trailingPadSeconds: config.silenceStop.trailingPadSeconds,
             thresholdDbAboveFloor: config.silenceStop.thresholdDbAboveFloor,
             calibrationSeconds: config.silenceStop.calibrationSeconds,
+            isSpeaking,
           });
       silenceWatcher
         .waitForSilence()
         .then((silenceDetected) => {
           if (!silenceDetected || stopped) return;
+          if (isSpeaking?.()) return; // TTS playing: never auto-stop
           for (const cb of externalStopCallbacks) cb();
           if (externalStopCallbacks.size === 0) void stop().catch(() => {});
         })

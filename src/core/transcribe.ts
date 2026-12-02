@@ -2,7 +2,7 @@ import type { CleanupClient } from "../cleanup/types";
 import type { PluginConfig } from "../config/types";
 import type { SttProvider } from "../providers/types";
 import { applyReplacements } from "./replacements";
-import { parseVoiceCommand, type VoiceCommandResult } from "./voice-commands";
+import { parseVoiceCommand, stripWakeWord, type VoiceCommandResult } from "./voice-commands";
 
 export type TranscriptionServices = {
   createProvider(config: PluginConfig): Pick<SttProvider, "transcribe">;
@@ -14,6 +14,8 @@ type TranscribeAudioOptions = TranscriptionServices & {
   config: PluginConfig;
   signal: AbortSignal;
   processVoiceCommands: boolean;
+  /** Strip a leading wake word ("hey pi") from the transcript. Default true. */
+  stripWakeWord?: boolean;
   onPolishing?(): void;
   onCleanupFailed?(): void;
 };
@@ -43,9 +45,12 @@ export const transcribeAudioPath = async (options: TranscribeAudioOptions): Prom
   );
   signal.throwIfAborted();
   const replaced = applyReplacements(result.text, config.output.replacements);
+  // segments from pi-vad include the wake word in the pre-roll; strip it so it
+  // never lands in the prompt. parseVoiceCommand also strips it defensively.
+  const noWake = options.stripWakeWord === false ? replaced : stripWakeWord(replaced);
   const voice = options.processVoiceCommands
-    ? parseVoiceCommand(replaced, config.commands)
-    : { text: replaced, command: null };
+    ? parseVoiceCommand(noWake, config.commands)
+    : { text: noWake, command: null };
   if (voice.command === "clear") return voice;
 
   let text = voice.text;

@@ -13,9 +13,9 @@ import { DEFAULT_PROFILE } from "../config/profiles";
 import type { Strings } from "../i18n/strings";
 
 type VoiceEditorOptions = {
-  keybind: string;
-  profileKeybind: string;
-  realtimeKeybind: string;
+  keybind: string | string[];
+  profileKeybind: string | string[];
+  realtimeKeybind: string | string[];
   ctx: ExtensionContext;
   getMode(): DictationMode;
   renderLabel(theme: Theme): string;
@@ -148,9 +148,12 @@ class VoiceEditorWrapper implements EditorComponent {
       return;
     }
 
-    if (matchesKey(data, this.options.keybind as KeyId)) {
-      this.options.onToggle(this.options.ctx);
-      return;
+    const keybinds = Array.isArray(this.options.keybind) ? this.options.keybind : [this.options.keybind];
+    for (const kb of keybinds) {
+      if (matchesKey(data, kb as KeyId)) {
+        this.options.onToggle(this.options.ctx);
+        return;
+      }
     }
 
     // The profile menu keybind is handled here (editor-focused path), in

@@ -71,7 +71,9 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
   const keybind = startup.keybind;
   const profileKeybind = startup.profileKeybind;
   const strings = resolveStrings(startup.locale);
-  const inputIndicator = createInputIndicator(keybind, strings);
+  // Use first key for display if array
+  const displayKeybind = Array.isArray(keybind) ? keybind[0]! : keybind;
+  const inputIndicator = createInputIndicator(displayKeybind, strings);
   let activeMode = startup.mode || DEFAULT_MODE;
   let activeProfile = startup.profile;
   // Runtime `/stt speakers` choice; undefined = use the config's `speakers` key.
@@ -94,11 +96,9 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
       envProfile: textFrom(process.env.PI_STT_PROFILE),
       configProfile: startup.profile,
     });
-    const safe = isKnownProfile(fileConfig, effective)
-      ? effective
-      : isKnownProfile(fileConfig, startup.profile)
-        ? startup.profile
-        : DEFAULT_PROFILE;
+    let safe = DEFAULT_PROFILE;
+    if (isKnownProfile(fileConfig, effective)) safe = effective;
+    else if (isKnownProfile(fileConfig, startup.profile)) safe = startup.profile;
     if (safe !== activeProfile) {
       activeProfile = safe;
       inputIndicator.setProfile(activeProfile);
@@ -129,7 +129,7 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
     keybind,
     strings,
     loadConfig: getConfig,
-    createRecorder: (config) => createRecorder(config.capture),
+    createRecorder: (config) => createRecorder(config.capture, { isSpeaking: () => speakPlaying }),
     createProvider: (config) => createProvider(config.provider),
     createCleanup: (config) => createCleanup(config.cleanup),
     appendPrompt: async (ctx, text) => {
@@ -152,7 +152,12 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
       else pi.sendUserMessage(prompt, { deliverAs: "followUp" });
     },
     notify,
-    onModeChange: (mode) => inputIndicator.setMode(mode),
+    onModeChange: (mode) => {
+      inputIndicator.setMode(mode);
+      if (mode !== "recording" && mode !== "processing" && mode !== "polishing") {
+        inputIndicator.setLive(undefined);
+      }
+    },
     onError: reportError,
     emitVoiceEvent: (event) => pi.events.emit(event, {}),
   });
@@ -516,57 +521,100 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
         startup.configPath ||
         "defaults only (set PI_STT_CONFIG or ~/.pi/agent/stt.json)";
       ctx.ui.notify(
-        `Pi Voice STT: ${controller.getMode()} · mode ${activeMode} · profile ${activeProfile} · speakers ${speakersLabel((await getConfig().catch(() => undefined))?.realtime.speakers ?? 0)} · keybind ${keybind} · config ${configPath}`,
+        `Pi Voice STT: ${controller.getMode()} · mode ${activeMode} · profile ${activeProfile} · speakers ${speakersLabel((await getConfig().catch(() => undefined))?.realtime.speakers ?? 0)} · keybind ${displayKeybind} · config ${configPath}`,
         "info",
       );
     },
   });
 
-  pi.registerShortcut(startup.profileKeybind as KeyId, {
-    description: "Pi Voice STT: switch profile",
-    handler: async (ctx) => {
-      if (!ctx.hasUI) return;
-      await showProfileMenu(ctx).catch((error: unknown) =>
-        reportError(ctx, error),
-      );
-    },
+  // Shared voice toggle: one keybind (e.g. ctrl+r) both cancels pi-speak
+  // playback and toggles dictation. When speech is playing, the key stops
+  // speech instead of starting a recording; when idle, it starts dictation.
+  // `speakPlaying` also feeds capture.silenceStop.ignoreWhileSpeaking so the
+  // VAD auto-stop and the maxSeconds timeout never cut off dictation while
+  // pi-speak is playing. Declared before `controller` so the recorder factory
+  // closure above can read it.
+  let speakPlaying = false;
+  pi.events.on("speak:playing", () => {
+    speakPlaying = true;
+  });
+  pi.events.on("speak:idle", () => {
+    speakPlaying = false;
   });
 
-  pi.registerShortcut(startup.realtimeKeybind as KeyId, {
-    description: "Pi Voice STT: start or finish realtime streaming dictation",
-    handler: async (ctx) => {
-      if (!ctx.hasUI) return;
-      await realtime
-        .toggle(ctx)
-        .catch((error: unknown) => reportError(ctx, error));
-    },
-  });
+  const voiceToggle = async (ctx: ExtensionContext) => {
+    if (!ctx.hasUI) return;
+    if (speakPlaying) {
+      pi.events.emit("voice:stop", {});
+      return;
+    }
+    if (realtime.isActive()) {
+      await realtime.stop(ctx);
+      return;
+    }
+    if (controller.getMode() === "idle") {
+      await controller.toggle(ctx);
+      return;
+    }
+    const submitOnStop = await getConfig()
+      .then((config) => config.output.submitOnStop)
+      .catch(() => false);
+    if (submitOnStop) await controller.stopAndSubmit(ctx);
+    else await controller.toggle(ctx);
+  };
 
-  // Voice-loop integration: pi-vad emits speech segments on the event bus;
-  // transcribe them like a manual recording (voice commands + submit on "send").
-  let sessionCtx: ExtensionContext | undefined;
-  pi.events.on("vad:segment", (data) => {
-    const segment = data as { path?: unknown; hot?: unknown; dictation?: unknown } | undefined;
-    if (typeof segment?.path !== "string") return;
-    const hot = segment.hot === true;
-    // dictation segments (wake-word opened) submit on "send"/"end pi";
-    // hot-window segments submit immediately
-    void controller
-      .transcribeSegment(sessionCtx, segment.path, { hot, submit: hot })
-      .catch((error: unknown) => reportError(sessionCtx, error));
-  });
+  // Register the shared keybind(s) for the voice toggle (supports array)
+  const keybinds = Array.isArray(keybind) ? keybind : [keybind];
+  for (const kb of keybinds) {
+    pi.registerShortcut(kb as KeyId, {
+      description: "Voice: stop speaking if playing, else toggle dictation",
+      handler: async (ctx) => {
+        await voiceToggle(ctx).catch((error: unknown) => reportError(ctx, error));
+      },
+    });
+  }
+
+  // Register shortcuts for profile keybind (supports array)
+  const profileKeybinds = Array.isArray(startup.profileKeybind) ? startup.profileKeybind : [startup.profileKeybind];
+  for (const kb of profileKeybinds) {
+    pi.registerShortcut(kb as KeyId, {
+      description: "Pi Voice STT: switch profile",
+      handler: async (ctx) => {
+        if (!ctx.hasUI) return;
+        await showProfileMenu(ctx).catch((error: unknown) =>
+          reportError(ctx, error),
+        );
+      },
+    });
+  }
+
+  // Register shortcuts for realtime keybind (supports array)
+  const realtimeKeybinds = Array.isArray(startup.realtimeKeybind) ? startup.realtimeKeybind : [startup.realtimeKeybind];
+  for (const kb of realtimeKeybinds) {
+    pi.registerShortcut(kb as KeyId, {
+      description: "Pi Voice STT: start or finish realtime streaming dictation",
+      handler: async (ctx) => {
+        if (!ctx.hasUI) return;
+        await realtime
+          .toggle(ctx)
+          .catch((error: unknown) => reportError(ctx, error));
+      },
+    });
+  }
 
   pi.on("session_start", (_event, ctx) => {
-    sessionCtx = ctx;
     if (!ctx.hasUI) return;
 
     // Raw Kitty CSI-u fallback for ctrl+shift+<letter> keybinds: pi-tui's key
     // parser misreads Kitty modifier 5 (shift+ctrl) as ctrl-only, so match the
     // raw sequence here. Works when the terminal (and tmux, with
     // `set -s extended-keys on`) forwards the Kitty keyboard protocol.
-    const kittyRegex = kittyCtrlShiftLetterRegex(profileKeybind);
-    const unsubscribeTerminal = kittyRegex
-      ? ctx.ui.onTerminalInput((data) => {
+    // Handle array keybindings - register for each key
+    const profileKeybindArray = Array.isArray(profileKeybind) ? profileKeybind : [profileKeybind];
+    for (const pk of profileKeybindArray) {
+      const kittyRegex = kittyCtrlShiftLetterRegex(pk);
+      if (kittyRegex) {
+        const unsubscribeTerminal = ctx.ui.onTerminalInput((data) => {
           if (kittyRegex.test(data)) {
             void showProfileMenu(ctx).catch((error: unknown) =>
               reportError(ctx, error),
@@ -574,15 +622,16 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
             return { consume: true };
           }
           return undefined;
-        })
-      : undefined;
-    if (unsubscribeTerminal) terminalInputCleanup.push(unsubscribeTerminal);
+        });
+        terminalInputCleanup.push(unsubscribeTerminal);
+      }
+    }
 
-    const realtimeKittyRegex = kittyCtrlShiftLetterRegex(
-      startup.realtimeKeybind,
-    );
-    const unsubscribeRealtime = realtimeKittyRegex
-      ? ctx.ui.onTerminalInput((data) => {
+    const realtimeKeybindArray = Array.isArray(startup.realtimeKeybind) ? startup.realtimeKeybind : [startup.realtimeKeybind];
+    for (const rk of realtimeKeybindArray) {
+      const realtimeKittyRegex = kittyCtrlShiftLetterRegex(rk);
+      if (realtimeKittyRegex) {
+        const unsubscribeRealtime = ctx.ui.onTerminalInput((data) => {
           if (realtimeKittyRegex.test(data)) {
             void realtime
               .toggle(ctx)
@@ -590,9 +639,10 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
             return { consume: true };
           }
           return undefined;
-        })
-      : undefined;
-    if (unsubscribeRealtime) terminalInputCleanup.push(unsubscribeRealtime);
+        });
+        terminalInputCleanup.push(unsubscribeRealtime);
+      }
+    }
 
     // SAFETY: Optional editor APIs are checked for callable values before use.
     const uiRecord = ctx.ui as unknown as Record<string, unknown> | undefined;
@@ -611,11 +661,14 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
         typeof previousEditor === "function"
           ? (previousEditor as Parameters<typeof createVoiceEditorFactory>[0])
           : undefined;
+      // Use first key for display if array
+      const displayProfileKeybind = Array.isArray(profileKeybind) ? profileKeybind[0]! : profileKeybind;
+      const displayRealtimeKeybind = Array.isArray(startup.realtimeKeybind) ? startup.realtimeKeybind[0]! : startup.realtimeKeybind;
       setEditorFn(
         createVoiceEditorFactory(previousFactory, {
           keybind,
-          profileKeybind,
-          realtimeKeybind: startup.realtimeKeybind,
+          profileKeybind: displayProfileKeybind,
+          realtimeKeybind: displayRealtimeKeybind,
           ctx,
           getMode: () =>
             realtime.isActive() ? realtime.getMode() : controller.getMode(),
@@ -624,21 +677,7 @@ export default function piVoiceSttExtension(pi: ExtensionAPI) {
             inputIndicator.renderLiveLine(theme, width),
           attachTui: (tui) => inputIndicator.attach(tui),
           onToggle: (handlerCtx) => {
-            void (async () => {
-              if (realtime.isActive()) {
-                await realtime.stop(handlerCtx);
-                return;
-              }
-              if (controller.getMode() === "idle") {
-                await controller.toggle(handlerCtx);
-                return;
-              }
-              const submitOnStop = await getConfig()
-                .then((config) => config.output.submitOnStop)
-                .catch(() => false);
-              if (submitOnStop) await controller.stopAndSubmit(handlerCtx);
-              else await controller.toggle(handlerCtx);
-            })().catch((error: unknown) => reportError(handlerCtx, error));
+            void voiceToggle(handlerCtx).catch((error: unknown) => reportError(handlerCtx, error));
           },
           onCancel: (handlerCtx) => {
             void (async () => {

@@ -37,6 +37,7 @@ export const defaultSilenceStopConfig = {
   vadEndpoint: "",
   vadThreshold: 0.5,
   vadChunkSeconds: 2,
+  ignoreWhileSpeaking: true,
 } satisfies SilenceStopConfig;
 
 export const defaultFfmpegCaptureConfig = {

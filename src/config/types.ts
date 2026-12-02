@@ -43,6 +43,13 @@ export type SilenceStopConfig = {
   vadThreshold: number;
   /** Chunk size in seconds sent to the VAD endpoint. Default 2. */
   vadChunkSeconds: number;
+  /**
+   * When true (default), the trailing-silence auto-stop (and the
+   * capture.maxSeconds timeout) never fires while TTS (pi-speak) is playing,
+   * so dictation is not cut off mid-answer. Requires the host to report
+   * speak:playing / speak:idle events.
+   */
+  ignoreWhileSpeaking: boolean;
 };
 
 export type BridgeCaptureConfig = {
