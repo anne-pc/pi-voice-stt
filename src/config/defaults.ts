@@ -32,6 +32,11 @@ export const defaultSilenceStopConfig = {
   threshold: 0.01,
   startGraceSeconds: 1,
   trailingPadSeconds: 3,
+  thresholdDbAboveFloor: 12,
+  calibrationSeconds: 2,
+  vadEndpoint: "",
+  vadThreshold: 0.5,
+  vadChunkSeconds: 2,
 } satisfies SilenceStopConfig;
 
 export const defaultFfmpegCaptureConfig = {

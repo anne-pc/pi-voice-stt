@@ -24,6 +24,25 @@ export type SilenceStopConfig = {
    * Esc before the transcript is submitted.
    */
   trailingPadSeconds: number;
+  /**
+   * Dynamic noise-adaptive mode: silence = trailing-window RMS within this
+   * many dB of the noise floor estimated from the recording itself.
+   * Default 12. Set to 0 to disable and use the absolute `threshold` only.
+   */
+  thresholdDbAboveFloor: number;
+  /** Seconds of audio used to calibrate the noise floor at recording start. Default 2. */
+  calibrationSeconds: number;
+  /**
+   * Model-based VAD: when set, trailing chunks of the recording are sent to
+   * this HTTP endpoint (e.g. a local Silero-VAD server) which returns speech
+   * segments; trailing non-speech longer than `seconds` triggers the stop.
+   * Empty string disables (default). Loopback HTTP allowed.
+   */
+  vadEndpoint: string;
+  /** VAD speech probability threshold forwarded to the endpoint. Default 0.5. */
+  vadThreshold: number;
+  /** Chunk size in seconds sent to the VAD endpoint. Default 2. */
+  vadChunkSeconds: number;
 };
 
 export type BridgeCaptureConfig = {

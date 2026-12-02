@@ -570,6 +570,27 @@ With `capture.type: "ffmpeg"`, you can make the recorder stop itself after a pau
 - `startGraceSeconds` (default `1`): leading grace period after the recording starts during which silence does not count (lets you begin speaking).
 - `trailingPadSeconds` (default `3`): extra seconds of trailing silence kept after detection before the recording stops. This is your "change of mind" window — if you resume speaking within the pad, the peak rises above the threshold and detection resets; if you hit `Esc` during it, the recording is cancelled. Total silence before auto-stop is `seconds + trailingPadSeconds`.
 
+#### Model-based VAD (recommended for real microphones)
+
+The amplitude heuristic above is fooled by background noise, music or a sensitive mic. For robust "is the main person still talking" detection, point `silenceStop.vadEndpoint` at a local VAD HTTP server (e.g. Silero VAD in a container — see `~/vad-server`):
+
+```json
+{
+  "capture": {
+    "silenceStop": {
+      "enabled": true,
+      "seconds": 2,
+      "trailingPadSeconds": 3,
+      "vadEndpoint": "http://127.0.0.1:8001",
+      "vadChunkSeconds": 2,
+      "vadThreshold": 0.5
+    }
+  }
+}
+```
+
+While recording, the extension sends a trailing ~2 s WAV chunk to `POST <vadEndpoint>/vad` every 500 ms. The endpoint must return `{"speech": [[startSec, endSec], ...], "speechRatio": 0.31, "duration": 12.0}` (speech segments in seconds within the sent chunk). When the trailing `seconds + trailingPadSeconds` contains no speech, the recording stops and flows through the normal transcribe/submit pipeline. When `vadEndpoint` is set, it takes precedence over the amplitude threshold.
+
 Flat keys `capture.silenceStopEnabled` / `silenceStopSeconds` / `silenceStopThreshold` / `silenceStopStartGraceSeconds` / `silenceStopTrailingPadSeconds` are also accepted. The watcher only reads the file; `Ctrl+R`, `Enter`, `Esc` and `capture.maxSeconds` behave exactly as before. The bridge capture does not support auto-stop.
 
 With `capture.type: "ffmpeg"`, the extension records through `ffmpeg`. Platform defaults are:

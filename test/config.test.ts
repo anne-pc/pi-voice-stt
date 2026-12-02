@@ -186,6 +186,11 @@ test("loadConfig defaults silenceStop to disabled", async () => {
         threshold: 0.01,
         startGraceSeconds: 1,
         trailingPadSeconds: 3,
+        thresholdDbAboveFloor: 12,
+        calibrationSeconds: 2,
+        vadEndpoint: "",
+        vadThreshold: 0.5,
+        vadChunkSeconds: 2,
       });
     }
   });
@@ -207,6 +212,11 @@ test("loadConfig parses capture.silenceStop block", async () => {
           threshold: 0.02,
           startGraceSeconds: 0.5,
           trailingPadSeconds: 3,
+          thresholdDbAboveFloor: 12,
+          calibrationSeconds: 2,
+          vadEndpoint: "",
+          vadThreshold: 0.5,
+          vadChunkSeconds: 2,
         });
       } else {
         assert.fail("expected ffmpeg capture");

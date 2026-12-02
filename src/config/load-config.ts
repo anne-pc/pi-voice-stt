@@ -148,6 +148,22 @@ const silenceStopFrom = (
       0,
       numberFrom(raw.trailingPadSeconds ?? capture.silenceStopTrailingPadSeconds ?? merged.silenceStopTrailingPadSeconds, defaultSilenceStopConfig.trailingPadSeconds),
     ),
+    thresholdDbAboveFloor: numberFrom(raw.thresholdDbAboveFloor ?? capture.silenceStopThresholdDbAboveFloor ?? merged.silenceStopThresholdDbAboveFloor, defaultSilenceStopConfig.thresholdDbAboveFloor),
+    calibrationSeconds: Math.max(
+      0.5,
+      numberFrom(raw.calibrationSeconds ?? capture.silenceStopCalibrationSeconds ?? merged.silenceStopCalibrationSeconds, defaultSilenceStopConfig.calibrationSeconds),
+    ),
+    vadEndpoint: raw.vadEndpoint !== undefined
+      ? secureEndpointFrom(raw.vadEndpoint, defaultSilenceStopConfig.vadEndpoint)
+      : textFrom(capture.silenceStopVadEndpoint ?? merged.silenceStopVadEndpoint, defaultSilenceStopConfig.vadEndpoint),
+    vadThreshold: Math.min(
+      1,
+      Math.max(0.01, numberFrom(raw.vadThreshold ?? capture.silenceStopVadThreshold ?? merged.silenceStopVadThreshold, defaultSilenceStopConfig.vadThreshold)),
+    ),
+    vadChunkSeconds: Math.max(
+      0.5,
+      numberFrom(raw.vadChunkSeconds ?? capture.silenceStopVadChunkSeconds ?? merged.silenceStopVadChunkSeconds, defaultSilenceStopConfig.vadChunkSeconds),
+    ),
   };
 };
 

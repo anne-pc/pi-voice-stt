@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { FfmpegCaptureConfig } from "../config/types";
 import { formatError, truncate } from "../utils/text";
 import { createSilenceWatcher, type SilenceWatcher } from "./silence-watcher";
+import { createVadWatcher, type VadWatcher } from "./vad-watcher";
 import type { AudioRecorder, RecordingHandle } from "./types";
 import { maxPcm16LeAmplitude, SILENCE_MAX_AMPLITUDE } from "./wav";
 
@@ -66,19 +67,34 @@ export const createFfmpegRecorder = (config: FfmpegCaptureConfig): AudioRecorder
     // the same stop path the keybind would. The watcher only observes the
     // file; `stop()` remains the single writer-side termination path. The
     // watcher is armed lazily (after start()) so `stop` is defined by then.
-    let silenceWatcher: SilenceWatcher | undefined;
+    let silenceWatcher: SilenceWatcher | VadWatcher | undefined;
     const externalStopCallbacks = new Set<() => void>();
     const armSilenceStop = () => {
       if (!config.silenceStop.enabled || silenceWatcher) return;
-      silenceWatcher = createSilenceWatcher({
-        outputPath,
-        sampleRate: config.sampleRate,
-        channels: config.channels,
-        seconds: config.silenceStop.seconds,
-        threshold: config.silenceStop.threshold,
-        startGraceSeconds: config.silenceStop.startGraceSeconds,
-        trailingPadSeconds: config.silenceStop.trailingPadSeconds,
-      });
+      // Model-based VAD wins when an endpoint is configured.
+      silenceWatcher = config.silenceStop.vadEndpoint
+        ? createVadWatcher({
+            outputPath,
+            sampleRate: config.sampleRate,
+            channels: config.channels,
+            vadEndpoint: config.silenceStop.vadEndpoint,
+            seconds: config.silenceStop.seconds,
+            trailingPadSeconds: config.silenceStop.trailingPadSeconds,
+            chunkSeconds: config.silenceStop.vadChunkSeconds,
+            vadThreshold: config.silenceStop.vadThreshold,
+            startGraceSeconds: config.silenceStop.startGraceSeconds,
+          })
+        : createSilenceWatcher({
+            outputPath,
+            sampleRate: config.sampleRate,
+            channels: config.channels,
+            seconds: config.silenceStop.seconds,
+            threshold: config.silenceStop.threshold,
+            startGraceSeconds: config.silenceStop.startGraceSeconds,
+            trailingPadSeconds: config.silenceStop.trailingPadSeconds,
+            thresholdDbAboveFloor: config.silenceStop.thresholdDbAboveFloor,
+            calibrationSeconds: config.silenceStop.calibrationSeconds,
+          });
       silenceWatcher
         .waitForSilence()
         .then((silenceDetected) => {

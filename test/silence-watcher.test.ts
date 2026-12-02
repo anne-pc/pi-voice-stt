@@ -47,6 +47,7 @@ test("silence watcher resolves true when trailing window is silent", async () =>
       seconds: 2,
       threshold: 0.01,
       startGraceSeconds: 0,
+      thresholdDbAboveFloor: 0,
       pollMs: 20,
     });
     const detected = await watcher.waitForSilence();
@@ -70,6 +71,7 @@ test("silence watcher does not fire while audio is loud", async () => {
       seconds: 1,
       threshold: 0.01,
       startGraceSeconds: 0,
+      thresholdDbAboveFloor: 0, // force legacy absolute-peak mode for this test
       pollMs: 20,
     });
     const detected = await Promise.race([
@@ -96,6 +98,7 @@ test("silence watcher respects the start grace period", async () => {
       seconds: 1,
       threshold: 0.01,
       startGraceSeconds: 10, // way beyond the test window
+      thresholdDbAboveFloor: 0,
       pollMs: 20,
     });
     const detected = await Promise.race([
@@ -122,6 +125,7 @@ test("silence watcher stop() resolves waitForSilence as false", async () => {
       seconds: 1,
       threshold: 0.01,
       startGraceSeconds: 0,
+      thresholdDbAboveFloor: 0,
       pollMs: 20,
     });
     const promise = watcher.waitForSilence();
@@ -148,6 +152,7 @@ test("trailingPadSeconds extends the required silence window", async () => {
       threshold: 0.01,
       startGraceSeconds: 0,
       trailingPadSeconds: 2, // requires 4s of trailing silence; file only has 3s
+      thresholdDbAboveFloor: 0,
       pollMs: 20,
     });
     const detected = await Promise.race([
@@ -183,11 +188,81 @@ test("resuming speech during the pad resets detection", async () => {
       threshold: 0.01,
       startGraceSeconds: 0,
       trailingPadSeconds: 1,
+      thresholdDbAboveFloor: 0,
       pollMs: 20,
     });
     const detected = await Promise.race([
       watcher.waitForSilence(),
       new Promise<false>((resolve) => setTimeout(() => resolve(false), 300)),
+    ]);
+    watcher.stop();
+    assert.equal(detected, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("vad watcher fires when trailing audio has no speech (mock VAD endpoint)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "vad-watcher-"));
+  try {
+    const path = join(dir, "rec.wav");
+    // 1s loud + 6s silent
+    await writeFile(path, wavFromSamples([...loudSamples(16000), ...silentSamples(96000)]));
+
+    const { createVadWatcher } = await import("../src/audio/vad-watcher");
+    let calls = 0;
+    const fakeFetch = (async (url: any, init: any) => {
+      calls++;
+      // speech only in the first 1s of the sent window
+      return new Response(JSON.stringify({ speech: [[0, 1]], duration: 7 }), { status: 200 });
+    }) as typeof fetch;
+
+    const watcher = createVadWatcher({
+      outputPath: path,
+      sampleRate: 16000,
+      channels: 1,
+      vadEndpoint: "http://127.0.0.1:8001",
+      seconds: 2,
+      trailingPadSeconds: 1, // need 3s trailing non-speech
+      chunkSeconds: 2,
+      startGraceSeconds: 0,
+      pollMs: 20,
+      fetchFn: fakeFetch,
+    });
+    const detected = await watcher.waitForSilence();
+    watcher.stop();
+    assert.equal(detected, true);
+    assert.ok(calls > 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("vad watcher does not fire while speech continues", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "vad-watcher-"));
+  try {
+    const path = join(dir, "rec.wav");
+    await writeFile(path, wavFromSamples(loudSamples(160000))); // 10s loud
+
+    const { createVadWatcher } = await import("../src/audio/vad-watcher");
+    const fakeFetch = (async () =>
+      new Response(JSON.stringify({ speech: [[0, 10]], duration: 10 }), { status: 200 })) as typeof fetch;
+
+    const watcher = createVadWatcher({
+      outputPath: path,
+      sampleRate: 16000,
+      channels: 1,
+      vadEndpoint: "http://127.0.0.1:8001",
+      seconds: 2,
+      trailingPadSeconds: 1,
+      chunkSeconds: 2,
+      startGraceSeconds: 0,
+      pollMs: 20,
+      fetchFn: fakeFetch,
+    });
+    const detected = await Promise.race([
+      watcher.waitForSilence(),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 400)),
     ]);
     watcher.stop();
     assert.equal(detected, false);
