@@ -18,6 +18,12 @@ export type SilenceStopConfig = {
   threshold: number;
   /** Leading silence grace period in seconds before detection starts. */
   startGraceSeconds: number;
+  /**
+   * Extra seconds of trailing silence kept after detection before the
+   * recording stops. Gives the user a window to resume speaking or hit
+   * Esc before the transcript is submitted.
+   */
+  trailingPadSeconds: number;
 };
 
 export type BridgeCaptureConfig = {

@@ -144,6 +144,10 @@ const silenceStopFrom = (
       0,
       numberFrom(raw.startGraceSeconds ?? capture.silenceStopStartGraceSeconds ?? merged.silenceStopStartGraceSeconds, defaultSilenceStopConfig.startGraceSeconds),
     ),
+    trailingPadSeconds: Math.max(
+      0,
+      numberFrom(raw.trailingPadSeconds ?? capture.silenceStopTrailingPadSeconds ?? merged.silenceStopTrailingPadSeconds, defaultSilenceStopConfig.trailingPadSeconds),
+    ),
   };
 };
 

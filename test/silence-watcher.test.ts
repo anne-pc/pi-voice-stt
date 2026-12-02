@@ -131,3 +131,67 @@ test("silence watcher stop() resolves waitForSilence as false", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("trailingPadSeconds extends the required silence window", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "silence-watcher-"));
+  try {
+    const path = join(dir, "rec.wav");
+    // 1s loud + 3s silent: with seconds=2, pad=0 this fires; with pad=2 it must not (needs 4s)
+    const wav = wavFromSamples([...loudSamples(16000), ...silentSamples(48000)]);
+    await writeFile(path, wav);
+
+    const watcher = createSilenceWatcher({
+      outputPath: path,
+      sampleRate: 16000,
+      channels: 1,
+      seconds: 2,
+      threshold: 0.01,
+      startGraceSeconds: 0,
+      trailingPadSeconds: 2, // requires 4s of trailing silence; file only has 3s
+      pollMs: 20,
+    });
+    const detected = await Promise.race([
+      watcher.waitForSilence(),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 300)),
+    ]);
+    watcher.stop();
+    assert.equal(detected, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("resuming speech during the pad resets detection", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "silence-watcher-"));
+  try {
+    const path = join(dir, "rec.wav");
+    // 1s loud + 2.5s silence + 1s loud: with seconds=2, pad=1 the trailing
+    // window at the end is loud, so it must not fire even though there was
+    // a 2.5s silence run earlier.
+    const wav = wavFromSamples([
+      ...loudSamples(16000),
+      ...silentSamples(40000),
+      ...loudSamples(16000),
+    ]);
+    await writeFile(path, wav);
+
+    const watcher = createSilenceWatcher({
+      outputPath: path,
+      sampleRate: 16000,
+      channels: 1,
+      seconds: 2,
+      threshold: 0.01,
+      startGraceSeconds: 0,
+      trailingPadSeconds: 1,
+      pollMs: 20,
+    });
+    const detected = await Promise.race([
+      watcher.waitForSilence(),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 300)),
+    ]);
+    watcher.stop();
+    assert.equal(detected, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -77,6 +77,7 @@ export const createFfmpegRecorder = (config: FfmpegCaptureConfig): AudioRecorder
         seconds: config.silenceStop.seconds,
         threshold: config.silenceStop.threshold,
         startGraceSeconds: config.silenceStop.startGraceSeconds,
+        trailingPadSeconds: config.silenceStop.trailingPadSeconds,
       });
       silenceWatcher
         .waitForSilence()

@@ -557,7 +557,8 @@ With `capture.type: "ffmpeg"`, you can make the recorder stop itself after a pau
       "enabled": true,
       "seconds": 2,
       "threshold": 0.01,
-      "startGraceSeconds": 1
+      "startGraceSeconds": 1,
+      "trailingPadSeconds": 3
     }
   }
 }
@@ -567,8 +568,9 @@ With `capture.type: "ffmpeg"`, you can make the recorder stop itself after a pau
 - `seconds` (default `2`, min `1`): length of the trailing silence window that triggers the stop.
 - `threshold` (default `0.01`, clamped to `0..1`): peak amplitude of the window as a fraction of full PCM16 scale; `0.01` ≈ −40 dBFS, so quiet room noise still counts as silence.
 - `startGraceSeconds` (default `1`): leading grace period after the recording starts during which silence does not count (lets you begin speaking).
+- `trailingPadSeconds` (default `3`): extra seconds of trailing silence kept after detection before the recording stops. This is your "change of mind" window — if you resume speaking within the pad, the peak rises above the threshold and detection resets; if you hit `Esc` during it, the recording is cancelled. Total silence before auto-stop is `seconds + trailingPadSeconds`.
 
-Flat keys `capture.silenceStopEnabled` / `silenceStopSeconds` / `silenceStopThreshold` / `silenceStopStartGraceSeconds` are also accepted. The watcher only reads the file; `Ctrl+R`, `Enter`, `Esc` and `capture.maxSeconds` behave exactly as before. The bridge capture does not support auto-stop.
+Flat keys `capture.silenceStopEnabled` / `silenceStopSeconds` / `silenceStopThreshold` / `silenceStopStartGraceSeconds` / `silenceStopTrailingPadSeconds` are also accepted. The watcher only reads the file; `Ctrl+R`, `Enter`, `Esc` and `capture.maxSeconds` behave exactly as before. The bridge capture does not support auto-stop.
 
 With `capture.type: "ffmpeg"`, the extension records through `ffmpeg`. Platform defaults are:
 

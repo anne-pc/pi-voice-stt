@@ -43,6 +43,12 @@ export type SilenceWatcherOptions = {
   threshold: number;
   /** Seconds to wait after start before silence counts (lets the user begin speaking). */
   startGraceSeconds: number;
+  /**
+   * Extra seconds of trailing silence kept after detection before stopping.
+   * Gives the user a window to resume speaking (or hit Esc) before the
+   * recording is finalized.
+   */
+  trailingPadSeconds?: number;
   /** Poll interval in ms. */
   pollMs?: number;
   onSilenceProgress?: (silenceSeconds: number) => void;
@@ -58,6 +64,13 @@ export const createSilenceWatcher = (options: SilenceWatcherOptions): SilenceWat
   const maxAmplitude = Math.floor(32768 * options.threshold);
   const pollMs = options.pollMs ?? 250;
   const startedAt = Date.now();
+  // Total trailing-silence duration required before firing: the detection
+  // window plus the user-facing pad.
+  const requiredSilenceSeconds = options.seconds + (options.trailingPadSeconds ?? 0);
+  const requiredWindowBytes = Math.max(
+    windowBytes,
+    Math.floor(options.sampleRate * frameBytes * requiredSilenceSeconds),
+  );
 
   let stopped = false;
   let handle: FileHandle | undefined;
@@ -73,7 +86,7 @@ export const createSilenceWatcher = (options: SilenceWatcherOptions): SilenceWat
     const stat = await handle.stat();
     const available = stat.size - dataOffset;
     if (available < frameBytes) return undefined;
-    const readBytes = Math.min(windowBytes, available);
+    const readBytes = Math.min(requiredWindowBytes, available);
     const start = stat.size - readBytes;
     const alignedStart = dataOffset + Math.floor((start - dataOffset) / frameBytes) * frameBytes;
     const len = stat.size - alignedStart;
@@ -102,7 +115,7 @@ export const createSilenceWatcher = (options: SilenceWatcherOptions): SilenceWat
           }
           const peak = await peakOfLastWindow();
           if (peak !== undefined && peak <= maxAmplitude) {
-            options.onSilenceProgress?.(options.seconds);
+            options.onSilenceProgress?.(requiredSilenceSeconds);
             return resolve(true);
           }
           schedule();

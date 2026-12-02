@@ -31,6 +31,7 @@ export const defaultSilenceStopConfig = {
   seconds: 2,
   threshold: 0.01,
   startGraceSeconds: 1,
+  trailingPadSeconds: 3,
 } satisfies SilenceStopConfig;
 
 export const defaultFfmpegCaptureConfig = {

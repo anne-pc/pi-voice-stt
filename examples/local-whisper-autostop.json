@@ -5,7 +5,8 @@
       "enabled": true,
       "seconds": 2,
       "threshold": 0.01,
-      "startGraceSeconds": 1
+      "startGraceSeconds": 1,
+      "trailingPadSeconds": 3
     },
     "maxSeconds": 120
   },
@@ -21,8 +22,17 @@
   },
   "commands": {
     "enabled": true,
-    "send": ["send", "send it"],
-    "clear": ["scratch that", "clear that", "delete that"],
-    "newline": ["new line"]
+    "send": [
+      "send",
+      "send it"
+    ],
+    "clear": [
+      "scratch that",
+      "clear that",
+      "delete that"
+    ],
+    "newline": [
+      "new line"
+    ]
   }
 }
